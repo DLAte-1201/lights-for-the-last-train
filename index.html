@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lights for the Last Train</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;color:#f4f6ff;background:#0c1831;--ice:#aec6e1;--warm:#ffe2a1}*{box-sizing:border-box}
+body{min-height:100vh;display:grid;place-items:center;margin:0;padding:1.2rem;background:radial-gradient(ellipse at 50% -18%,#42667f,#132948 45%,#080f23 85%)}main{width:min(100%,32rem);text-align:center}
+.rail{color:var(--warm);text-transform:uppercase;letter-spacing:.2em;font-size:.82rem;font-weight:700}h1{font-family:Georgia,serif;font-size:clamp(2rem,8vw,3.6rem);line-height:1.03;letter-spacing:-.045em;margin:.45rem auto .65rem;max-width:9em}p{margin:.35rem 0 .9rem;color:var(--ice)}
+.panel{border:1px solid #405675;border-radius:1.2rem;padding:clamp(.8rem,4vw,1.3rem);background:#101c31;box-shadow:0 18px 66px #050c1caa}.readout{display:flex;justify-content:space-between;gap:.4rem;text-align:left;font-weight:650;margin-bottom:.8rem}.moves{color:var(--warm);white-space:nowrap}#board{display:grid;gap:.35rem;max-width:21rem;margin:auto;grid-template-columns:repeat(var(--n),1fr)}button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid #fff;outline-offset:3px}.tile{aspect-ratio:1;border:1px solid #597496;border-radius:.6rem;background:#192e49;display:grid;place-items:center;min-width:0}.tile i{width:48%;height:57%;border:.13rem solid #8aa4bf;border-radius:.28rem .28rem .52rem .52rem;position:relative;background:#111e34}.tile i:before{content:"";position:absolute;top:-.21rem;left:25%;width:50%;height:.12rem;background:#8aa4bf;border-radius:.2rem}.tile[aria-pressed=true]{border-color:#ddba76;background:#473854}.tile[aria-pressed=true] i{border-color:#ffebbb;background:#ffe1a0;box-shadow:0 0 16px #ffc752a6}.tile[aria-pressed=true] i:before{background:#ffebbb}.tile.hint{outline:3px dashed #c7f5ff;outline-offset:-4px}
+#msg{min-height:3rem;display:grid;place-items:center;color:#d3e5f7;margin:.65rem 0 .3rem}.actions{display:flex;justify-content:center;gap:.45rem;flex-wrap:wrap}.action{padding:.5rem .85rem;border:1px solid #5c7390;background:#263b59;border-radius:.52rem;font-weight:620}.primary{color:#231c2a;background:#ffdfa0;border-color:#ffdfa0}button:disabled{cursor:default;opacity:.55}.track{border-top:2px solid #526682;border-bottom:1px solid #344763;height:.6rem;margin:1.35rem 2rem .55rem;background:repeating-linear-gradient(90deg,transparent 0 12px,#526682 12px 15px,transparent 15px 21px)}footer{color:var(--ice);font-size:.83rem}.tile:hover{border-color:#fff}.tile:active{transform:scale(.95)}@media(max-height:700px){h1{font-size:2rem}#board{max-width:17rem}.track{margin-top:.65rem}}
+</style><main><header><div class="rail">Northbound night service</div><h1>Lights for the Last Train</h1><p>Snow has put out the station lamps. Tap a lantern to flip it and its four neighbours. Light every lantern to guide the train home.</p></header><section class="panel" aria-label="Lantern puzzle"><div class="readout"><span id="stage"></span><span class="moves" id="moves"></span></div><div id="board" role="group" aria-label="Lantern grid"></div><p id="msg" aria-live="polite"></p><div class="actions"><button class="action" id="reset">Reset</button><button class="action" id="hint">Show a hint</button><button class="action primary" id="next" hidden>Next station</button></div></section><div class="track" aria-hidden="true"></div><footer>Three stations. No timer. The last train can wait.</footer></main>
+<script>
+'use strict';
+const levels=[{n:3,name:'Pine Halt',seed:[0,4,8]},{n:4,name:'Frostbridge',seed:[0,3,5,10,14]},{n:5,name:'North Lantern',seed:[1,3,6,10,12,14,17,21,24]}];
+function adjacent(n,k){const r=Math.floor(k/n),c=k%n;return [k,...(r?[k-n]:[]),...(r<n-1?[k+n]:[]),...(c?[k-1]:[]),...(c<n-1?[k+1]:[])];}
+function flip(a,n,k){adjacent(n,k).forEach(j=>a[j]^=1);}
+function start(level){const a=Array(level.n**2).fill(1);level.seed.forEach(k=>flip(a,level.n,k));return a;}
+function solve(a,n){
+ const m=a.length,rows=Array.from({length:m},(_,i)=>[...Array(m).fill(0),a[i]^1]);
+ for(let j=0;j<m;j++)adjacent(n,j).forEach(i=>rows[i][j]=1);
+ const pivots=[];let r=0;
+ for(let c=0;c<m;c++){const p=rows.findIndex((x,i)=>i>=r&&x[c]);if(p<0)continue;[rows[r],rows[p]]=[rows[p],rows[r]];for(let i=0;i<m;i++)if(i!==r&&rows[i][c])for(let j=c;j<=m;j++)rows[i][j]^=rows[r][j];pivots.push(c);r++;}
+ return pivots.filter((_,i)=>rows[i][m]);
+}
+if(typeof module==='object')module.exports={levels,adjacent,flip,start,solve};
+if(typeof document!=='undefined'){
+const by=id=>document.getElementById(id),board=by('board'),message=by('msg'),next=by('next'),hint=by('hint');
+let level=0,turn=0,cells=[],marked=-1,won=false;
+function render(){
+ const {n,name}=levels[level];
+ by('stage').textContent=(level+1)+' / '+levels.length+' · '+name;
+ by('moves').textContent=turn+' '+(turn===1?'move':'moves');
+ for(let i=0;i<cells.length;i++){const b=board.children[i];b.classList.toggle('hint',i===marked);b.setAttribute('aria-pressed',Boolean(cells[i]));b.setAttribute('aria-label','Lantern, row '+(Math.floor(i/n)+1)+', column '+(i%n+1));b.setAttribute('aria-disabled',won?'true':'false');}
+}
+function setStage(){
+ const l=levels[level];cells=start(l);turn=0;marked=-1;won=false;hint.disabled=false;next.hidden=true;board.style.setProperty('--n',l.n);board.replaceChildren();
+ cells.forEach((_,i)=>{const b=document.createElement('button');b.type='button';b.className='tile';b.innerHTML='<i aria-hidden="true"></i>';b.addEventListener('click',()=>play(i));b.addEventListener('keydown',e=>{const r=Math.floor(i/l.n),c=i%l.n;const j={ArrowUp:r>0?i-l.n:i,ArrowDown:r<l.n-1?i+l.n:i,ArrowLeft:c>0?i-1:i,ArrowRight:c<l.n-1?i+1:i}[e.key];if(j!==undefined){e.preventDefault();board.children[j].focus();}});board.append(b);});
+ message.textContent=level===0?'Try a corner and see which lights change.':'Bring this station back to life.';render();
+}
+function play(i){if(won)return;marked=-1;flip(cells,levels[level].n,i);turn++;won=cells.every(Boolean);
+ if(won){message.textContent=level===levels.length-1?'All stations lit. The last train rolls home.':'Station lit. You hear a whistle down the line.';next.hidden=false;next.textContent=level===levels.length-1?'Play again':'Next station';hint.disabled=true;}else message.textContent=cells.filter(x=>!x).length+' lanterns still dark.';
+ render();
+}
+by('reset').onclick=()=>setStage();next.onclick=()=>{level=(level+1)%levels.length;setStage();board.children[0].focus();};
+hint.onclick=()=>{marked=solve(cells,levels[level].n)[0]??-1;message.textContent=marked<0?'All lanterns are lit.':'Try row '+(Math.floor(marked/levels[level].n)+1)+', column '+(marked%levels[level].n+1)+'.';render();if(marked>=0)board.children[marked].focus();};
+setStage();
+}
+</script></html>
